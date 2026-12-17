@@ -23,6 +23,7 @@ struct EarthyDashboardDraftView: View {
     @State private var showWeeklyDraft = false
     @State private var showInjectionLog = false
     @State private var showInjectionPatterns = false
+    @State private var showTherapyReview = false
     @State private var injectionTime = Date()
     @State private var demoInjectionDates: [Date] = []
 
@@ -147,6 +148,8 @@ struct EarthyDashboardDraftView: View {
                         Button { showInjectionPatterns = true } label: { Label("View injection patterns", systemImage: "chart.bar.xaxis") }
                     }
                     panel {
+                        Button { showTherapyReview = true } label: { Label("Review therapy trends", systemImage: "chart.line.uptrend.xyaxis") }
+                        Divider()
                         Button { showWeeklyDraft = true } label: { Label("Weekly therapy settings", systemImage: "calendar") }
                         Divider()
                         Button { showHistory = true } label: { Label("Insulin delivery history", systemImage: "clock.arrow.circlepath") }
@@ -157,6 +160,7 @@ struct EarthyDashboardDraftView: View {
             .navigationTitle("Overview")
             .sheet(isPresented: $showWeeklyDraft) { WeeklyTherapyDraftView() }
             .sheet(isPresented: $showInjectionPatterns) { InjectionPatternsDraftView(theme: theme) }
+            .sheet(isPresented: $showTherapyReview) { TherapyTrendReviewDraftView(theme: theme) }
             .sheet(isPresented: $showInjectionLog) {
                 NavigationStack {
                     Form {
@@ -288,6 +292,61 @@ private struct InjectionPatternsDraftView: View {
             .navigationTitle("Injection patterns")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }.tint(theme)
+    }
+}
+
+
+// Pure review workflow; does not compute, recommend, or apply insulin settings.
+private struct TherapyTrendReviewDraftView: View {
+    @Environment(\.dismiss) private var dismiss
+    let theme: Color
+    @State private var showPatterns = false
+    @State private var showWeeklyDraft = false
+    @State private var notes = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Label("Review only — no live therapy changes", systemImage: "exclamationmark.shield")
+                        .foregroundStyle(.orange)
+                    Text("This is a demonstration screen. It organizes the evidence needed for a clinical review, not suggested dose values.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Basal rates") {
+                    reviewRow("Overnight and fasting glucose", detail: "Repeated glucose trends, delivered basal, suspensions and data coverage.")
+                    reviewRow("Scheduled versus delivered basal", detail: "Compare verified pump records with the settings that were active at the time.")
+                }
+                Section("Insulin sensitivity") {
+                    reviewRow("Correction history", detail: "Observed glucose changes following corrections, with insulin-on-board and other confounders documented.")
+                }
+                Section("Carb ratios") {
+                    reviewRow("Meal history", detail: "Post-meal glucose, logged carbohydrates, bolus history and meal timing.")
+                }
+                Section("Injection context") {
+                    Button { showPatterns = true } label: { Label("View example injection patterns", systemImage: "chart.bar.xaxis") }
+                    Text("Elapsed time supports comparisons only. It does not determine insulin requirements.").font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Prepare for review") {
+                    TextField("Fictional review notes", text: $notes, axis: .vertical).lineLimit(3...6)
+                    Button { showWeeklyDraft = true } label: { Label("Open weekly settings draft", systemImage: "calendar") }
+                    Text("No actual settings are suggested, saved or applied. Real therapy changes require clinician review, verified data and appropriate technical validation.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Therapy trend review")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .sheet(isPresented: $showPatterns) { InjectionPatternsDraftView(theme: theme) }
+            .sheet(isPresented: $showWeeklyDraft) { WeeklyTherapyDraftView() }
+        }.tint(theme)
+    }
+
+    private func reviewRow(_ title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.subheadline.weight(.medium))
+            Text(detail).font(.caption).foregroundStyle(.secondary)
+            Label("Verified historical data not connected", systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+        }
     }
 }
 
