@@ -22,6 +22,7 @@ struct EarthyDashboardDraftView: View {
     @State private var showHistory = false
     @State private var showWeeklyDraft = false
     @State private var showInjectionLog = false
+    @State private var showInjectionPatterns = false
     @State private var injectionTime = Date()
     @State private var demoInjectionDates: [Date] = []
 
@@ -91,6 +92,14 @@ struct EarthyDashboardDraftView: View {
                                     .foregroundStyle(Color.secondary).lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 5]))
                             }
                             RuleMark(x: .value("Now", 0)).foregroundStyle(Color.secondary.opacity(0.7))
+                            ForEach(Array(demoInjectionDates.enumerated()), id: \.offset) { entry in
+                                let elapsedMinutes = Int(entry.element.timeIntervalSinceNow / 60)
+                                if (-180...0).contains(elapsedMinutes) {
+                                    RuleMark(x: .value("Demo injection", elapsedMinutes))
+                                        .foregroundStyle(Color.secondary).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [2, 3]))
+                                        .annotation(position: .top) { Image(systemName: "syringe").font(.caption) }
+                                }
+                            }
                         }
                         .chartXScale(domain: -180...(fullPrediction ? 360 : 60))
                         .chartYScale(domain: 60.0...180.0)
@@ -134,6 +143,8 @@ struct EarthyDashboardDraftView: View {
                         }
                         Text("Elapsed time only — not a prediction of medication effect. Never changes insulin settings.")
                             .font(.caption).foregroundStyle(.secondary)
+                        Divider()
+                        Button { showInjectionPatterns = true } label: { Label("View injection patterns", systemImage: "chart.bar.xaxis") }
                     }
                     panel {
                         Button { showWeeklyDraft = true } label: { Label("Weekly therapy settings", systemImage: "calendar") }
@@ -145,6 +156,7 @@ struct EarthyDashboardDraftView: View {
             .background(canvas.ignoresSafeArea())
             .navigationTitle("Overview")
             .sheet(isPresented: $showWeeklyDraft) { WeeklyTherapyDraftView() }
+            .sheet(isPresented: $showInjectionPatterns) { InjectionPatternsDraftView(theme: theme) }
             .sheet(isPresented: $showInjectionLog) {
                 NavigationStack {
                     Form {
@@ -187,6 +199,95 @@ struct EarthyDashboardDraftView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+
+// Retrospective example only: two fictional complete seven-day cycles.
+// No pharmacokinetic model, effect estimate, or insulin recommendations.
+private struct DemoCycleDay: Identifiable {
+    let id: Int
+    let day: Int
+    let inRange: Double
+    let totalInsulin: Double
+}
+
+private struct DemoDayComparison: Identifiable {
+    var id: Int { day }
+    let day: Int
+    let averageInRange: Double
+    let averageTotalInsulin: Double
+    let count: Int
+}
+
+private struct InjectionPatternsDraftView: View {
+    @Environment(\.dismiss) private var dismiss
+    let theme: Color
+    private let samples: [DemoCycleDay] = [
+        .init(id: 0, day: 0, inRange: 79, totalInsulin: 18),
+        .init(id: 1, day: 1, inRange: 74, totalInsulin: 17),
+        .init(id: 2, day: 2, inRange: 81, totalInsulin: 19),
+        .init(id: 3, day: 3, inRange: 77, totalInsulin: 18),
+        .init(id: 4, day: 4, inRange: 82, totalInsulin: 20),
+        .init(id: 5, day: 5, inRange: 76, totalInsulin: 18),
+        .init(id: 6, day: 6, inRange: 80, totalInsulin: 19),
+        .init(id: 7, day: 0, inRange: 76, totalInsulin: 20),
+        .init(id: 8, day: 1, inRange: 82, totalInsulin: 19),
+        .init(id: 9, day: 2, inRange: 75, totalInsulin: 18),
+        .init(id: 10, day: 3, inRange: 80, totalInsulin: 20),
+        .init(id: 11, day: 4, inRange: 78, totalInsulin: 19),
+        .init(id: 12, day: 5, inRange: 83, totalInsulin: 17),
+        .init(id: 13, day: 6, inRange: 77, totalInsulin: 18)
+    ]
+    private var comparison: [DemoDayComparison] {
+        (0...6).compactMap { day in
+            let rows = samples.filter { $0.day == day }
+            guard !rows.isEmpty else { return nil }
+            let n = Double(rows.count)
+            return DemoDayComparison(day: day, averageInRange: rows.map(\.inRange).reduce(0,+) / n, averageTotalInsulin: rows.map(\.totalInsulin).reduce(0,+) / n, count: rows.count)
+        }
+    }
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Label("Fictional demonstration data", systemImage: "exclamationmark.shield").foregroundStyle(.orange)
+                    Text("Two sample cycles. Day 0 means the first 24 hours after a recorded injection. These charts do not establish a medication effect or advise dose or timing changes.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Average time in range (%)") {
+                    Chart(comparison) { item in
+                        BarMark(x: .value("Day", String(item.day)), y: .value("Percent", item.averageInRange))
+                            .foregroundStyle(theme).cornerRadius(4)
+                    }.chartYScale(domain: 0.0...100.0).frame(height: 160)
+                }
+                Section("Average daily insulin delivered (U)") {
+                    Chart(comparison) { item in
+                        LineMark(x: .value("Day", String(item.day)), y: .value("Total U", item.averageTotalInsulin))
+                            .foregroundStyle(theme).symbol(.circle)
+                    }.chartYScale(domain: 0.0...25.0).frame(height: 150)
+                }
+                Section("Daily comparison") {
+                    ForEach(comparison) { item in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text("Day \(item.day)").font(.headline)
+                                Text("\(item.day * 24)–\((item.day + 1) * 24) hours · \(item.count) sample days").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text("\(item.averageInRange, specifier: "%.0f")%")
+                            Text("\(item.averageTotalInsulin, specifier: "%.1f") U").foregroundStyle(.secondary)
+                        }.monospacedDigit()
+                    }
+                }
+                Section {
+                    Text("A production report needs verified glucose coverage, delivered insulin data, correct injection timestamps, incomplete-cycle handling and clinician review. Meals, activity, illness and other factors can affect the patterns.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Injection patterns")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }.tint(theme)
     }
 }
 
