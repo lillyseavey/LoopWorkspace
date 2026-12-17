@@ -24,6 +24,8 @@ struct EarthyDashboardDraftView: View {
     @State private var showInjectionLog = false
     @State private var showInjectionPatterns = false
     @State private var showTherapyReview = false
+    @State private var lastDemoReviewDate: Date?
+    @State private var lastDemoDecision: String?
     @State private var injectionTime = Date()
     @State private var demoInjectionDates: [Date] = []
 
@@ -148,7 +150,21 @@ struct EarthyDashboardDraftView: View {
                         Button { showInjectionPatterns = true } label: { Label("View injection patterns", systemImage: "chart.bar.xaxis") }
                     }
                     panel {
+                        TimelineView(.periodic(from: .now, by: 60)) { context in
+                            let next = nextSaturdayReview(from: context.date)
+                            HStack {
+                                Label("Saturday therapy review", systemImage: "calendar.badge.clock").font(.headline)
+                                Spacer()
+                                if Calendar.current.isDate(next, inSameDayAs: context.date) {
+                                    Text("Due today").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                                } else {
+                                    Text(next, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day()).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        if let decision = lastDemoDecision { Text("Last demo decision: " + decision).font(.caption).foregroundStyle(.secondary) }
                         Button { showTherapyReview = true } label: { Label("Review therapy trends", systemImage: "chart.line.uptrend.xyaxis") }
+                        Text("Weekly review calendar only. No notifications, proposed doses, or automatic settings changes in this preview.").font(.caption).foregroundStyle(.secondary)
                         Divider()
                         Button { showWeeklyDraft = true } label: { Label("Weekly therapy settings", systemImage: "calendar") }
                         Divider()
@@ -160,7 +176,12 @@ struct EarthyDashboardDraftView: View {
             .navigationTitle("Overview")
             .sheet(isPresented: $showWeeklyDraft) { WeeklyTherapyDraftView() }
             .sheet(isPresented: $showInjectionPatterns) { InjectionPatternsDraftView(theme: theme) }
-            .sheet(isPresented: $showTherapyReview) { TherapyTrendReviewDraftView(theme: theme) }
+            .sheet(isPresented: $showTherapyReview) {
+                TherapyTrendReviewDraftView(theme: theme) { decision in
+                    lastDemoReviewDate = Date()
+                    lastDemoDecision = decision
+                }
+            }
             .sheet(isPresented: $showInjectionLog) {
                 NavigationStack {
                     Form {
@@ -196,6 +217,15 @@ struct EarthyDashboardDraftView: View {
         }
         .tint(theme)
         .preferredColorScheme(preferredScheme)
+    }
+
+    private func nextSaturdayReview(from date: Date) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let weekday = calendar.component(.weekday, from: date) // Sunday = 1; Saturday = 7
+        var daysUntil = (7 - weekday + 7) % 7
+        if daysUntil == 0, let last = lastDemoReviewDate, calendar.isDate(last, inSameDayAs: date) { daysUntil = 7 }
+        return calendar.date(byAdding: .day, value: daysUntil, to: calendar.startOfDay(for: date)) ?? date
     }
 
     private func panel<Content: View>(@ViewBuilder content: () -> Content) -> some View {
@@ -300,6 +330,8 @@ private struct InjectionPatternsDraftView: View {
 private struct TherapyTrendReviewDraftView: View {
     @Environment(\.dismiss) private var dismiss
     let theme: Color
+    let onDemoDecision: (String) -> Void
+    @State private var confirmDemoApproval = false
     @State private var showPatterns = false
     @State private var showWeeklyDraft = false
     @State private var notes = ""
@@ -327,6 +359,14 @@ private struct TherapyTrendReviewDraftView: View {
                     Button { showPatterns = true } label: { Label("View example injection patterns", systemImage: "chart.bar.xaxis") }
                     Text("Elapsed time supports comparisons only. It does not determine insulin requirements.").font(.footnote).foregroundStyle(.secondary)
                 }
+                Section("Saturday approval — demonstration") {
+                    Text("Current settings: not connected").font(.subheadline)
+                    Text("Proposed settings: none").font(.subheadline)
+                    Button("Approve demo review") { confirmDemoApproval = true }
+                    Button("Decline demo review") { onDemoDecision("Declined"); dismiss() }
+                    Text("In a validated future workflow, approval would require a specific, clinician-reviewed proposal. These demo choices do not save or apply therapy settings.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section("Prepare for review") {
                     TextField("Fictional review notes", text: $notes, axis: .vertical).lineLimit(3...6)
                     Button { showWeeklyDraft = true } label: { Label("Open weekly settings draft", systemImage: "calendar") }
@@ -336,6 +376,10 @@ private struct TherapyTrendReviewDraftView: View {
             }
             .navigationTitle("Therapy trend review")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .confirmationDialog("Record demo approval?", isPresented: $confirmDemoApproval, titleVisibility: .visible) {
+                Button("Record demo decision") { onDemoDecision("Acknowledged — no changes"); dismiss() }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("No proposed or actual insulin settings will change.") }
             .sheet(isPresented: $showPatterns) { InjectionPatternsDraftView(theme: theme) }
             .sheet(isPresented: $showWeeklyDraft) { WeeklyTherapyDraftView() }
         }.tint(theme)
