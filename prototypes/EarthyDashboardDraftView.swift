@@ -21,6 +21,9 @@ struct EarthyDashboardDraftView: View {
     @State private var fullPrediction = false
     @State private var showHistory = false
     @State private var showWeeklyDraft = false
+    @State private var showInjectionLog = false
+    @State private var injectionTime = Date()
+    @State private var demoInjectionDates: [Date] = []
 
     // Synthetic chart points; never replace with a clinical calculation in this preview.
     private let recent = [DemoGlucosePoint(minute: -180, glucose: 105), .init(minute: -150, glucose: 112), .init(minute: -120, glucose: 132), .init(minute: -90, glucose: 146), .init(minute: -60, glucose: 136), .init(minute: -30, glucose: 125), .init(minute: 0, glucose: 118)]
@@ -112,6 +115,27 @@ struct EarthyDashboardDraftView: View {
                         panel { Text("Active carbs").font(.caption).foregroundStyle(.secondary); Text("8 g").font(.title3.bold()).monospacedDigit() }
                     }
                     panel {
+                        HStack {
+                            Label("Injection log", systemImage: "syringe").font(.headline)
+                            Spacer()
+                            Button("Log injection") { injectionTime = Date(); showInjectionLog = true }
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        if let last = demoInjectionDates.max() {
+                            TimelineView(.periodic(from: .now, by: 60)) { context in
+                                let hours = max(0, Int(context.date.timeIntervalSince(last) / 3600))
+                                Text("\(hours / 24)d \(hours % 24)h since last demo injection")
+                                    .font(.title3.weight(.semibold)).monospacedDigit()
+                            }
+                            Text(last, format: .dateTime.month().day().hour().minute())
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("No demo injection logged").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Text("Elapsed time only — not a prediction of medication effect. Never changes insulin settings.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    panel {
                         Button { showWeeklyDraft = true } label: { Label("Weekly therapy settings", systemImage: "calendar") }
                         Divider()
                         Button { showHistory = true } label: { Label("Insulin delivery history", systemImage: "clock.arrow.circlepath") }
@@ -121,6 +145,31 @@ struct EarthyDashboardDraftView: View {
             .background(canvas.ignoresSafeArea())
             .navigationTitle("Overview")
             .sheet(isPresented: $showWeeklyDraft) { WeeklyTherapyDraftView() }
+            .sheet(isPresented: $showInjectionLog) {
+                NavigationStack {
+                    Form {
+                        Section {
+                            DatePicker("Injection date and time", selection: $injectionTime, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+                            Button("Save demo injection") {
+                                demoInjectionDates.append(injectionTime)
+                                showInjectionLog = false
+                            }.disabled(injectionTime > Date())
+                        } footer: {
+                            Text("Simulation only. Do not enter real medication records. Nothing is sent to Loop or stored after the app closes.")
+                        }
+                        if !demoInjectionDates.isEmpty {
+                            Section("Recent demo entries") {
+                                ForEach(demoInjectionDates.indices.reversed(), id: \.self) { i in
+                                    Text(demoInjectionDates[i], format: .dateTime.month().day().hour().minute())
+                                }
+                                Button("Clear demo entries", role: .destructive) { demoInjectionDates.removeAll() }
+                            }
+                        }
+                    }
+                    .navigationTitle("Injection log")
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showInjectionLog = false } } }
+                }
+            }
             .sheet(isPresented: $showHistory) {
                 NavigationStack {
                     ContentUnavailableView("Delivery history", systemImage: "clock.arrow.circlepath", description: Text("This prototype is not connected to a pump. Production history must remain available here."))
