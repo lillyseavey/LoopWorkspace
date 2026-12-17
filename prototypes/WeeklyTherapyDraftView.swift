@@ -29,16 +29,17 @@ private enum DraftAppearance: String, CaseIterable, Identifiable {
 }
 
 private enum DraftAccent: String, CaseIterable, Identifiable {
-    case sage = "Sage", lavender = "Lavender", ocean = "Ocean", rose = "Rose", clay = "Clay", system = "System", custom = "Custom"
+    case sage = "Sage", olive = "Olive", forest = "Forest", clay = "Terracotta", stone = "Warm stone", slate = "Slate", custom = "Custom"
     var id: String { rawValue }
     var color: Color {
         switch self {
         case .sage: return Color(red: 0.33, green: 0.48, blue: 0.37)
-        case .lavender: return Color(red: 0.51, green: 0.38, blue: 0.72)
-        case .ocean: return Color(red: 0.20, green: 0.46, blue: 0.67)
-        case .rose: return Color(red: 0.68, green: 0.34, blue: 0.46)
+        case .olive: return Color(red: 0.43, green: 0.46, blue: 0.25)
+        case .forest: return Color(red: 0.22, green: 0.39, blue: 0.30)
+        case .stone: return Color(red: 0.52, green: 0.43, blue: 0.34)
+        case .slate: return Color(red: 0.31, green: 0.40, blue: 0.43)
         case .clay: return Color(red: 0.72, green: 0.34, blue: 0.23)
-        case .system, .custom: return .blue
+        case .custom: return Color(red: 0.33, green: 0.48, blue: 0.37)
         }
     }
 }
@@ -58,6 +59,13 @@ struct WeeklyTherapyDraftView: View {
     private var selectedAccent: Color {
         if accent == DraftAccent.custom.rawValue { return Color(red: red, green: green, blue: blue) }
         return (DraftAccent(rawValue: accent) ?? .sage).color
+    }
+    private var canvas: Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0.10, green: 0.11, blue: 0.10, alpha: 1)
+                : UIColor(red: 0.96, green: 0.95, blue: 0.92, alpha: 1)
+        })
     }
     private var customColor: Binding<Color> {
         Binding(get: { Color(red: red, green: green, blue: blue) }, set: { newColor in
@@ -98,6 +106,8 @@ struct WeeklyTherapyDraftView: View {
                     Text("Draft values are in memory only. No automatic switching or clinical calculations.")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(canvas)
             .navigationTitle("Weekly settings")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -140,6 +150,8 @@ struct WeeklyTherapyDraftView: View {
                             Text("Preferences are saved on this device. Accent changes never affect therapy data or safety alerts.")
                         }
                     }
+                    .scrollContentBackground(.hidden)
+                    .background(canvas)
                     .navigationTitle("Appearance")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showAppearance = false } } }
